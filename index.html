@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Site - OpenCode Usage</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 2rem; min-height: 100vh; display: flex; justify-content: center; }
+  .container { max-width: 480px; width: 100%; }
+  h1 { font-size: 1.5rem; margin-bottom: 0.25rem; color: #f0f6fc; }
+  .subtitle { color: #8b949e; font-size: 0.875rem; margin-bottom: 1.5rem; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; }
+  .card h2 { font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: #8b949e; margin-bottom: 0.75rem; }
+  .big { font-size: 2.5rem; font-weight: 700; color: #58a6ff; }
+  .big.danger { color: #f85149; }
+  .big.warn { color: #d29922; }
+  .big.ok { color: #3fb950; }
+  .bar { height: 8px; background: #21262d; border-radius: 4px; margin: 0.75rem 0; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 1s ease; background: #58a6ff; }
+  .bar-fill.danger { background: #f85149; }
+  .bar-fill.warn { background: #d29922; }
+  .bar-fill.ok { background: #3fb950; }
+  .row { display: flex; justify-content: space-between; padding: 0.25rem 0; font-size: 0.875rem; }
+  .row .label { color: #8b949e; }
+  .row .value { color: #c9d1d9; font-weight: 500; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .stat { background: #0d1117; border-radius: 6px; padding: 0.75rem; }
+  .stat .num { font-size: 1.25rem; font-weight: 600; }
+  .stat .lbl { font-size: 0.75rem; color: #8b949e; }
+  .footer { text-align: center; font-size: 0.75rem; color: #484f58; margin-top: 2rem; }
+  .reset-timer { font-size: 1.1rem; font-weight: 600; color: #58a6ff; }
+  .offline-msg { display: none; text-align: center; padding: 3rem; color: #8b949e; }
+  .offline-msg .icon { font-size: 3rem; margin-bottom: 1rem; }
+  .offline-msg p { margin-bottom: 0.5rem; }
+  .offline-msg code { background: #21262d; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.875rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Token Site</h1>
+  <p class="subtitle" id="updated">Connecting to local server...</p>
+
+  <div class="offline-msg" id="offline">
+    <div class="icon">🖥️</div>
+    <p>Local server not detected</p>
+    <p>Run <code>python server.py</code> in the <code>token website</code> folder to start the API.</p>
+  </div>
+
+  <div id="dashboard">
+    <div class="card">
+      <h2>Requests (rolling 5h)</h2>
+      <div class="big" id="requests-big">--</div>
+      <div class="bar"><div class="bar-fill" id="bar" style="width:0%"></div></div>
+      <div class="row"><span class="label">Remaining</span><span class="value" id="remaining">--</span></div>
+      <div class="row"><span class="label">Limit resets in</span><span class="value reset-timer" id="reset-timer">--</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Today's Tokens</h2>
+      <div class="grid">
+        <div class="stat"><div class="num" id="t-in">--</div><div class="lbl">Input</div></div>
+        <div class="stat"><div class="num" id="t-out">--</div><div class="lbl">Output</div></div>
+        <div class="stat"><div class="num" id="t-reason">--</div><div class="lbl">Reasoning</div></div>
+        <div class="stat"><div class="num" id="t-cache-r">--</div><div class="lbl">Cache Read</div></div>
+      </div>
+      <div class="row" style="margin-top:0.5rem"><span class="label">Total</span><span class="value" id="t-total">--</span></div>
+    </div>
+
+    <div class="card">
+      <h2>This Week</h2>
+      <div class="grid">
+        <div class="stat"><div class="num" id="w-in">--</div><div class="lbl">Input</div></div>
+        <div class="stat"><div class="num" id="w-out">--</div><div class="lbl">Output</div></div>
+        <div class="stat"><div class="num" id="w-reason">--</div><div class="lbl">Reasoning</div></div>
+        <div class="stat"><div class="num" id="w-total">--</div><div class="lbl">Total</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">Data from local opencode database · Refreshes every 10s</div>
+</div>
+
+<script>
+const API = 'http://localhost:8888/api/usage';
+
+function fmt(n) { return (n ?? 0).toLocaleString(); }
+
+function fmtTime(sec) {
+  if (sec <= 0) return 'Now';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  const parts = [];
+  if (h > 0) parts.push(h + 'h');
+  if (m > 0) parts.push(m + 'm');
+  parts.push(s + 's');
+  return parts.join(' ');
+}
+
+function showOffline() {
+  document.getElementById('offline').style.display = 'block';
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('updated').textContent = 'Offline';
+}
+
+function showDashboard() {
+  document.getElementById('offline').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+}
+
+function update() {
+  fetch(API)
+    .then(r => {
+      if (!r.ok) throw new Error('Not found');
+      return r.json();
+    })
+    .then(d => {
+      if (d.error) {
+        document.getElementById('updated').textContent = 'Error: ' + d.error;
+        return;
+      }
+      showDashboard();
+      document.getElementById('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+
+      const pct = d.usage_pct;
+      const big = document.getElementById('requests-big');
+      big.textContent = d.requests_5h + ' / ' + d.requests_limit;
+      big.className = 'big' + (pct >= 90 ? ' danger' : pct >= 70 ? ' warn' : ' ok');
+
+      const bar = document.getElementById('bar');
+      bar.style.width = Math.min(pct, 100) + '%';
+      bar.className = 'bar-fill' + (pct >= 90 ? ' danger' : pct >= 70 ? ' warn' : ' ok');
+
+      document.getElementById('remaining').textContent = d.requests_remaining + ' remaining';
+      document.getElementById('reset-timer').textContent = fmtTime(d.reset_in_seconds);
+
+      document.getElementById('t-in').textContent = fmt(d.today.tokens_input);
+      document.getElementById('t-out').textContent = fmt(d.today.tokens_output);
+      document.getElementById('t-reason').textContent = fmt(d.today.tokens_reasoning);
+      document.getElementById('t-cache-r').textContent = fmt(d.today.tokens_cache_read);
+      const total = (d.today.tokens_input||0)+(d.today.tokens_output||0)+(d.today.tokens_reasoning||0)+(d.today.tokens_cache_read||0)+(d.today.tokens_cache_write||0);
+      document.getElementById('t-total').textContent = fmt(total);
+
+      document.getElementById('w-in').textContent = fmt(d.week.tokens_input);
+      document.getElementById('w-out').textContent = fmt(d.week.tokens_output);
+      document.getElementById('w-reason').textContent = fmt(d.week.tokens_reasoning);
+      const wtotal = (d.week.tokens_input||0)+(d.week.tokens_output||0)+(d.week.tokens_reasoning||0)+(d.week.tokens_cache_read||0)+(d.week.tokens_cache_write||0);
+      document.getElementById('w-total').textContent = fmt(wtotal);
+    })
+    .catch(() => {
+      showOffline();
+    });
+}
+
+showOffline();
+update();
+setInterval(update, 10000);
+</script>
+</body>
+</html>
